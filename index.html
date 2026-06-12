@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI플라스틱 — 가상 성형 시뮬레이터</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo">✨ AI<span>플라스틱</span></div>
+  <div class="tagline">AI 가상 성형 시뮬레이터 &amp; 견적</div>
+</header>
+
+<main>
+
+  <!-- STEP 1 : 업로드 -->
+  <section id="step-upload" class="step active">
+    <div class="hero">
+      <h1>내 얼굴, 성형하면 어떻게 변할까?</h1>
+      <p>사진 한 장이면 끝. 부위별 수술 추천부터 AI 시뮬레이션, 견적까지 한 번에.</p>
+    </div>
+    <div id="dropzone" class="dropzone">
+      <div class="dz-icon">📷</div>
+      <p class="dz-main">정면 얼굴 사진을 끌어다 놓거나 클릭해서 업로드</p>
+      <p class="dz-sub">정면 · 무표정 · 밝은 조명 사진일수록 결과가 정확해요</p>
+      <input type="file" id="file-input" accept="image/*" hidden />
+      <button class="btn btn-primary" id="btn-pick">사진 선택하기</button>
+    </div>
+    <p class="privacy-note">🔒 사진은 서버로 전송되지 않고 브라우저 안에서만 처리됩니다.</p>
+  </section>
+
+  <!-- STEP 2 : 부위/수술 선택 -->
+  <section id="step-select" class="step">
+    <div class="select-layout">
+
+      <div class="photo-pane">
+        <h2>1. 기준점 확인</h2>
+        <p class="hint">AI가 추정한 얼굴 기준점이에요. 위치가 어긋나면 점을 드래그해서 맞춰주세요.</p>
+        <div id="photo-wrap" class="photo-wrap">
+          <canvas id="photo-canvas"></canvas>
+          <canvas id="marker-canvas"></canvas>
+        </div>
+        <button class="btn btn-ghost" id="btn-reupload">↩ 다른 사진 올리기</button>
+      </div>
+
+      <div class="menu-pane">
+        <h2>2. 원하는 수술 선택</h2>
+        <p class="hint">부위를 펼쳐서 수술을 고르면 아래에 실시간 견적이 표시됩니다.</p>
+        <div id="region-list" class="region-list"></div>
+      </div>
+
+    </div>
+
+    <div class="action-bar">
+      <div class="quote-live">
+        <div class="quote-label">선택 <b id="sel-count">0</b>개 · 예상 견적</div>
+        <div class="quote-value" id="quote-live">0원</div>
+      </div>
+      <div class="action-btns">
+        <button class="btn btn-primary btn-big" id="btn-surgery" disabled>✨ 성형!</button>
+        <button class="btn btn-gold btn-big" id="btn-optimal">🤖 AI 최적 성형</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 처리중 오버레이 -->
+  <div id="processing" class="processing hidden">
+    <div class="proc-box">
+      <div class="scanner"><div class="scan-line"></div>🧬</div>
+      <div class="proc-msg" id="proc-msg">AI 분석 중…</div>
+      <div class="proc-bar"><div class="proc-fill" id="proc-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- STEP 3 : 결과 -->
+  <section id="step-result" class="step">
+    <h2 id="result-title">✨ 시뮬레이션 결과</h2>
+
+    <div id="ai-report" class="ai-report hidden">
+      <h3>🤖 AI 얼굴 분석 리포트</h3>
+      <ul id="ai-report-list"></ul>
+    </div>
+
+    <div class="result-layout">
+      <div class="compare-pane">
+        <div id="compare" class="compare">
+          <div class="compare-after"><canvas id="canvas-after"></canvas><span class="tag tag-after">AFTER</span></div>
+          <div class="compare-before" id="compare-before"><canvas id="canvas-before"></canvas><span class="tag tag-before">BEFORE</span></div>
+          <div class="compare-handle" id="compare-handle"><div class="handle-knob">⇆</div></div>
+        </div>
+        <p class="hint center">가운데 막대를 좌우로 움직여 전/후를 비교해 보세요</p>
+      </div>
+
+      <div class="invoice-pane">
+        <div class="invoice">
+          <h3>📋 토탈 견적서</h3>
+          <ul id="invoice-list"></ul>
+          <div class="invoice-total">
+            <span>총 예상 견적</span>
+            <b id="invoice-total"></b>
+          </div>
+          <div class="invoice-mid" id="invoice-mid"></div>
+        </div>
+        <div class="result-btns">
+          <button class="btn btn-primary" id="btn-download">⬇ 결과 저장</button>
+          <button class="btn btn-ghost" id="btn-back">← 수술 다시 고르기</button>
+          <button class="btn btn-ghost" id="btn-restart">⟲ 처음부터</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <p>⚠️ 본 서비스는 엔터테인먼트용 가상 시뮬레이션입니다. 실제 수술 결과 및 비용과 다를 수 있으며,
+  표시된 가격은 일반적인 시세 참고용입니다. 실제 상담은 반드시 전문의와 진행하세요.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
