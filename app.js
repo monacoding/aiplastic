@@ -704,7 +704,146 @@ window.addEventListener("resize", () => {
   if ($("step-result").classList.contains("active")) setCompare(50);
 });
 
-/* 결과 저장: 전/후 나란히 + 견적 텍스트 */
+/* ============================================================
+ * 견적서 추출: 전/후 사진 + 시술별 금액 + 총액이 담긴 문서형 PNG
+ * ============================================================ */
+function buildQuoteDocCanvas() {
+  const inv = state.lastInvoice;
+  const items = inv.ids.map((id) => ALL_SURGERIES[id]);
+
+  const W = 1080, pad = 48;
+  const imgW = (W - pad * 3) / 2;
+  const scale = imgW / state.img.width;
+  const imgH = Math.round(state.img.height * scale);
+
+  const headerH = 150;
+  const labelH = 44;            // BEFORE/AFTER 라벨 줄
+  const tableHeadH = 64;
+  const rowH = 58;
+  const tableTop = headerH + labelH + imgH + 36;
+  const tableH = tableHeadH + items.length * rowH;
+  const totalTop = tableTop + tableH + 24;
+  const totalH = 150;
+  const footerH = 100;
+  const H = totalTop + totalH + footerH;
+
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
+
+  // 배경 + 상단 포인트 라인
+  ctx.fillStyle = "#0f0e17";
+  ctx.fillRect(0, 0, W, H);
+  const grad = ctx.createLinearGradient(0, 0, W, 0);
+  grad.addColorStop(0, "#ff5fa2");
+  grad.addColorStop(1, "#7c5cff");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, 8);
+
+  // 헤더
+  ctx.fillStyle = "#eceaf6";
+  ctx.font = "800 38px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("✨ AI플라스틱 · 가상 성형 견적서", pad, 78);
+  ctx.fillStyle = "#9b97b8";
+  ctx.font = "400 20px sans-serif";
+  const today = new Date();
+  const dateStr = `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, "0")}.${String(today.getDate()).padStart(2, "0")}`;
+  ctx.fillText(`발행일 ${dateStr}  ·  견적번호 AP-${Date.now().toString().slice(-8)}`, pad, 112);
+  ctx.strokeStyle = "#322f4a";
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad, headerH - 14); ctx.lineTo(W - pad, headerH - 14); ctx.stroke();
+
+  // 전/후 사진 + 라벨
+  ctx.font = "800 22px sans-serif";
+  ctx.fillStyle = "#9b97b8";
+  ctx.fillText("BEFORE", pad, headerH + 26);
+  ctx.fillStyle = "#ff5fa2";
+  ctx.fillText("AFTER", pad * 2 + imgW, headerH + 26);
+  const imgY = headerH + labelH;
+  ctx.drawImage($("canvas-before"), pad, imgY, imgW, imgH);
+  ctx.drawImage($("canvas-after"), pad * 2 + imgW, imgY, imgW, imgH);
+  ctx.strokeStyle = "#322f4a";
+  ctx.strokeRect(pad, imgY, imgW, imgH);
+  ctx.strokeRect(pad * 2 + imgW, imgY, imgW, imgH);
+
+  // 시술 내역 테이블
+  ctx.fillStyle = "#eceaf6";
+  ctx.font = "800 24px sans-serif";
+  ctx.fillText("📋 시술 내역", pad, tableTop + 30);
+  ctx.fillStyle = "#9b97b8";
+  ctx.font = "400 17px sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText("가격대 (만원)", W - pad, tableTop + 30);
+  ctx.textAlign = "left";
+  ctx.strokeStyle = "#322f4a";
+  ctx.beginPath(); ctx.moveTo(pad, tableTop + tableHeadH - 14); ctx.lineTo(W - pad, tableTop + tableHeadH - 14); ctx.stroke();
+
+  items.forEach((s, i) => {
+    const y = tableTop + tableHeadH + i * rowH;
+    ctx.fillStyle = "#9b97b8";
+    ctx.font = "400 17px sans-serif";
+    ctx.fillText(`[${s.region}]`, pad, y + 36);
+    ctx.fillStyle = "#eceaf6";
+    ctx.font = "600 21px sans-serif";
+    ctx.fillText(s.name, pad + 92, y + 36);
+    ctx.fillStyle = "#ffc94d";
+    ctx.font = "700 21px sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(fmtPrice(s.min, s.max), W - pad, y + 36);
+    ctx.textAlign = "left";
+    ctx.strokeStyle = "#262340";
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath(); ctx.moveTo(pad, y + rowH - 6); ctx.lineTo(W - pad, y + rowH - 6); ctx.stroke();
+    ctx.setLineDash([]);
+  });
+
+  // 총액 패널
+  ctx.fillStyle = "#1a1828";
+  ctx.strokeStyle = "#4a3f6b";
+  ctx.beginPath();
+  ctx.roundRect(pad, totalTop, W - pad * 2, totalH - 24, 16);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#eceaf6";
+  ctx.font = "700 23px sans-serif";
+  ctx.fillText(`총 예상 견적 (시술 ${items.length}건)`, pad + 28, totalTop + 52);
+  ctx.fillStyle = "#ffc94d";
+  ctx.font = "800 34px sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText(fmtPrice(inv.min, inv.max), W - pad - 28, totalTop + 56);
+  ctx.font = "400 19px sans-serif";
+  ctx.fillStyle = "#9b97b8";
+  ctx.fillText(`AI 대표 견적가 약 ${Math.round((inv.min + inv.max) / 2).toLocaleString("ko-KR")}만원`, W - pad - 28, totalTop + 96);
+  ctx.textAlign = "left";
+
+  // 면책 푸터
+  ctx.fillStyle = "#6e6a8c";
+  ctx.font = "400 15px sans-serif";
+  ctx.fillText("※ 본 견적서는 엔터테인먼트용 가상 시뮬레이션 결과이며, 실제 수술 결과 및 비용과 다를 수 있습니다.", pad, H - 56);
+  ctx.fillText("※ 표시된 가격은 일반적인 시세 참고용입니다. 정확한 견적과 상담은 반드시 전문의와 진행하세요.", pad, H - 30);
+
+  return c;
+}
+
+function downloadCanvas(canvas, filename) {
+  canvas.toBlob((blob) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.download = filename;
+    a.href = url;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }, "image/png");
+}
+
+$("btn-invoice").addEventListener("click", () => {
+  if (!state.lastInvoice) return;
+  downloadCanvas(buildQuoteDocCanvas(), "AI플라스틱-견적서.png");
+});
+
+/* 전/후 사진만 저장 */
 $("btn-download").addEventListener("click", () => {
   const w = state.img.width, h = state.img.height;
   const pad = 20, footer = 70;
@@ -729,10 +868,7 @@ $("btn-download").addEventListener("click", () => {
       pad, h + pad + 45
     );
   }
-  const a = document.createElement("a");
-  a.download = "ai-plastic-result.png";
-  a.href = c.toDataURL("image/png");
-  a.click();
+  downloadCanvas(c, "AI플라스틱-전후사진.png");
 });
 
 $("btn-back").addEventListener("click", () => showStep("step-select"));
