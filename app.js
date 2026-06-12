@@ -167,6 +167,79 @@ const MAX_SIDE = 760;
 const $ = (id) => document.getElementById(id);
 
 /* ============================================================
+ * 외부 API 연동 (.env 기반 서버가 있을 때만 활성화)
+ *  - analysis: Claude 비전 얼굴 분석 (최적 성형 추천)
+ *  - image: Gemini AI 성형 이미지 생성
+ * 서버 없이 index.html만 열거나 키가 없으면 로컬 시뮬레이션으로 폴백
+ * ============================================================ */
+const api = { analysis: false, image: false, analysisModel: null, imageModel: null };
+
+async function loadApiConfig() {
+  try {
+    const res = await fetch("/api/config");
+    if (!res.ok) throw new Error();
+    Object.assign(api, await res.json());
+  } catch {
+    /* 정적 모드 — 로컬 시뮬레이션만 사용 */
+  }
+  const badge = $("ai-status");
+  if (badge) {
+    if (api.analysis && api.image) badge.textContent = "🤖 AI 연동: 분석+이미지";
+    else if (api.analysis) badge.textContent = "🤖 AI 연동: 분석 (이미지는 로컬)";
+    else if (api.image) badge.textContent = "🤖 AI 연동: 이미지 (분석은 로컬)";
+    else badge.textContent = "로컬 시뮬레이션 모드";
+  }
+}
+loadApiConfig();
+
+function surgeryMenuPayload() {
+  const menu = [];
+  REGIONS.forEach((r) => r.surgeries.forEach((s) =>
+    menu.push({ id: s.id, region: r.name, name: s.name, desc: s.desc, min: s.min, max: s.max })));
+  return menu;
+}
+
+async function remoteAnalyze() {
+  const res = await fetch("/api/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      image: state.img.toDataURL("image/jpeg", 0.92),
+      menu: surgeryMenuPayload(),
+    }),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `분석 실패 (${res.status})`);
+  const { picks, report } = await res.json();
+  return { picks, report };
+}
+
+async function remoteSimulate(ids) {
+  const res = await fetch("/api/simulate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      image: state.img.toDataURL("image/jpeg", 0.92),
+      surgeries: ids.map((id) => {
+        const s = ALL_SURGERIES[id];
+        return `[${s.region}] ${s.name} — ${s.desc}`;
+      }),
+    }),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `이미지 생성 실패 (${res.status})`);
+  const { image } = await res.json();
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("AI 이미지 로드 실패"));
+    el.src = image;
+  });
+  const c = document.createElement("canvas");
+  c.width = state.img.width; c.height = state.img.height;
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+
+/* ============================================================
  * 화면 전환
  * ============================================================ */
 function showStep(id) {
@@ -509,22 +582,31 @@ function boxBlur(img, w, h, radius) {
 /* ============================================================
  * 처리중 오버레이
  * ============================================================ */
-function runProcessing(messages, totalMs) {
-  return new Promise((resolve) => {
-    const overlay = $("processing");
-    const msgEl = $("proc-msg");
-    const fill = $("proc-fill");
-    overlay.classList.remove("hidden");
-    fill.style.width = "0%";
-    const stepMs = totalMs / messages.length;
-    messages.forEach((m, i) => {
-      setTimeout(() => {
-        msgEl.textContent = m;
-        fill.style.width = `${Math.round(((i + 1) / messages.length) * 100)}%`;
-      }, i * stepMs);
-    });
-    setTimeout(() => { overlay.classList.add("hidden"); resolve(); }, totalMs + 250);
-  });
+// 작업(work)이 끝날 때까지 메시지를 순환 표시. 최소 minMs는 유지해 자연스럽게.
+async function withProcessing(messages, work, minMs = 2200) {
+  const overlay = $("processing");
+  const msgEl = $("proc-msg");
+  const fill = $("proc-fill");
+  overlay.classList.remove("hidden");
+  let i = 0;
+  msgEl.textContent = messages[0];
+  fill.style.width = "12%";
+  const iv = setInterval(() => {
+    i++;
+    msgEl.textContent = messages[i % messages.length];
+    fill.style.width = `${Math.min(92, 12 + i * (80 / messages.length))}%`;
+  }, 900);
+  const t0 = Date.now();
+  try {
+    const result = await work();
+    const remain = minMs - (Date.now() - t0);
+    if (remain > 0) await new Promise((r) => setTimeout(r, remain));
+    return result;
+  } finally {
+    clearInterval(iv);
+    fill.style.width = "100%";
+    setTimeout(() => overlay.classList.add("hidden"), 200);
+  }
 }
 
 /* ============================================================
@@ -532,32 +614,46 @@ function runProcessing(messages, totalMs) {
  * ============================================================ */
 $("btn-surgery").addEventListener("click", async () => {
   if (!state.selected.size) return;
-  await runProcessing(
+  const ids = [...state.selected];
+  const after = await withProcessing(
     ["얼굴 영역 정밀 스캔 중…", "선택 부위 시술 시뮬레이션 중…", "피부 텍스처 합성 중…", "결과 렌더링 중…"],
-    2400
+    () => generateAfter(ids)
   );
-  performSurgery([...state.selected], null);
+  renderResult(after, ids, null);
+  showStep("step-result");
 });
 
 $("btn-optimal").addEventListener("click", async () => {
-  await runProcessing(
-    ["얼굴 비율 분석 중…", "황금비(1:1:1) 대조 중…", "피부 톤 균일도 측정 중…", "최적 시술 조합 탐색 중…", "견적 산출 중…"],
-    3000
+  const result = await withProcessing(
+    ["얼굴 비율 분석 중…", "황금비(1:1:1) 대조 중…", "피부 톤 균일도 측정 중…", "최적 시술 조합 탐색 중…", "AFTER 이미지 합성 중…", "견적 산출 중…"],
+    async () => {
+      let analysis = null;
+      if (api.analysis) {
+        try { analysis = await remoteAnalyze(); }
+        catch (e) { console.warn("AI 분석 실패, 로컬 분석으로 폴백:", e.message); }
+      }
+      if (!analysis) analysis = analyzeOptimal();
+      const after = await generateAfter(analysis.picks);
+      return { ...analysis, after };
+    }
   );
-  const { picks, report } = analyzeOptimal();
-  state.selected = new Set(picks);
+  state.selected = new Set(result.picks);
   updateQuote();
-  performSurgery(picks, report);
+  renderResult(result.after, result.picks, result.report);
+  showStep("step-result");
 });
 
-function performSurgery(ids, report) {
+// AFTER 이미지 생성: 외부 AI 우선, 실패/미설정 시 로컬 워핑 엔진
+async function generateAfter(ids) {
+  if (api.image) {
+    try { return await remoteSimulate(ids); }
+    catch (e) { console.warn("AI 이미지 생성 실패, 로컬 워핑으로 폴백:", e.message); }
+  }
   const L = state.landmarks;
   const u = eyeUnit();
   const ops = [];
   ids.forEach((id) => ops.push(...ALL_SURGERIES[id].effect(L, u)));
-  const after = applyEffects(state.img, ops);
-  renderResult(after, ids, report);
-  showStep("step-result");
+  return applyEffects(state.img, ops);
 }
 
 /* ============================================================

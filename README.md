@@ -1,17 +1,38 @@
 # ✨ AI플라스틱 — 가상 성형 시뮬레이터
 
 사진 한 장으로 가상 성형 시뮬레이션과 견적을 받아보는 웹 서비스입니다.
-서버 없이 브라우저에서만 동작하는 정적 웹앱이라 사진이 외부로 전송되지 않습니다.
 
 ## 사용 방법
 
+### 1) 기본 (로컬 시뮬레이션, 키 불필요)
+
 ```bash
-# 아무 정적 서버로 열면 됩니다
-python3 -m http.server 8000
-# 브라우저에서 http://localhost:8000 접속
+python3 -m http.server 8000   # 또는 index.html을 브라우저에서 바로 열기
 ```
 
-또는 `index.html`을 브라우저에서 바로 열어도 동작합니다.
+사진이 외부로 전송되지 않고 브라우저 안에서만 처리됩니다.
+
+### 2) 외부 AI API 연동 (.env)
+
+```bash
+npm install
+cp .env.example .env   # 키 입력
+npm start              # http://localhost:8000
+```
+
+`.env` 설정:
+
+| 변수 | 역할 |
+|---|---|
+| `ANTHROPIC_API_KEY` | **Claude 비전** — 사진을 실제로 분석해 최적 성형 추천 + 리포트 생성 |
+| `ANTHROPIC_MODEL` | 기본 `claude-opus-4-8` |
+| `GEMINI_API_KEY` | **Gemini 이미지** — AI가 합성한 실사 AFTER 이미지 생성 |
+| `GEMINI_IMAGE_MODEL` | 기본 `gemini-2.5-flash-image` |
+| `PORT` | 서버 포트 (기본 8000) |
+
+키가 없는 항목은 자동으로 로컬 엔진(워핑/비율 휴리스틱)으로 폴백되며,
+화면 우측 상단 배지에서 현재 연동 상태를 확인할 수 있습니다.
+Claude는 이미지 생성은 지원하지 않아 분석(비전)에, 이미지 합성은 Gemini에 역할을 나눴습니다.
 
 ## 주요 기능
 
@@ -30,7 +51,9 @@ python3 -m http.server 8000
 |---|---|
 | `index.html` | 페이지 구조 (업로드 → 선택 → 결과 3단계) |
 | `style.css` | 다크 테마 UI |
-| `app.js` | 시술 데이터/가격, 랜드마크 드래그, 워프 엔진, AI 분석, 견적 |
+| `app.js` | 시술 데이터/가격, 랜드마크 드래그, 워프 엔진, 로컬 분석, 견적, API 연동/폴백 |
+| `server.js` | 정적 서빙 + `.env` 기반 외부 API 프록시 (`/api/config`, `/api/analyze`, `/api/simulate`) |
+| `.env.example` | 외부 API 키 설정 템플릿 |
 
 ## 면책
 

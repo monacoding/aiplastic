@@ -1,0 +1,14 @@
+{
+  "name": "aiplastic",
+  "version": "1.0.0",
+  "description": "AI 가상 성형 시뮬레이터 — 사진 한 장으로 가상 성형 시뮬레이션과 견적",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.104.1"
+  }
+}
